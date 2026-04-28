@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能桌面文件管家 - 分类报表</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 28px; margin-bottom: 10px; }
+        .header .meta { opacity: 0.9; font-size: 14px; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            padding: 30px;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            border-left: 4px solid #4facfe;
+        }
+        .stat-card.success { border-left-color: #52c41a; }
+        .stat-card.failed { border-left-color: #ff4d4f; }
+        .stat-card .value {
+            font-size: 36px;
+            font-weight: bold;
+            color: #333;
+        }
+        .stat-card .label {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        .section { padding: 0 30px 30px; }
+        .section h2 {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #4facfe;
+        }
+        .chart-container {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .chart-bar {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+        }
+        .chart-label {
+            width: 120px;
+            font-weight: 500;
+            color: #333;
+        }
+        .chart-bar-inner {
+            flex: 1;
+            background: #e9ecef;
+            border-radius: 4px;
+            height: 30px;
+            overflow: hidden;
+            position: relative;
+        }
+        .chart-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        .chart-count {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-weight: bold;
+            color: #333;
+        }
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #f8f9fa;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .log-table th, .log-table td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .log-table th {
+            background: #4facfe;
+            color: white;
+            font-weight: 500;
+        }
+        .log-table tr:hover { background: #e9ecef; }
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .status-success {
+            background: #f6ffed;
+            color: #52c41a;
+            border: 1px solid #b7eb8f;
+        }
+        .status-failed {
+            background: #fff2f0;
+            color: #ff4d4f;
+            border: 1px solid #ffccc7;
+        }
+        .magic-info {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📁 智能桌面文件管家 - 分类报表</h1>
+            <div class="meta">
+                生成时间: 2026-04-28 14:46:12 | 监控路径: D:\桌面\ywj solo coder\042810\042810\test_files | 输出路径: D:\桌面\ywj solo coder\042810\042810\organized
+            </div>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="value">3</div>
+                <div class="label">总文件数</div>
+            </div>
+            <div class="stat-card success">
+                <div class="value">3</div>
+                <div class="label">成功分类</div>
+            </div>
+            <div class="stat-card failed">
+                <div class="value">0</div>
+                <div class="label">分类失败</div>
+            </div>
+            <div class="stat-card">
+                <div class="value">100.0%</div>
+                <div class="label">成功率</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>📊 分类分布</h2>
+            <div class="chart-container">
+                
+            <div class="chart-bar">
+                <div class="chart-label">工作文档</div>
+                <div class="chart-bar-inner">
+                    <div class="chart-bar-fill" style="width: 100.0%;"></div>
+                    <div class="chart-count">2 个</div>
+                </div>
+            </div>
+
+            <div class="chart-bar">
+                <div class="chart-label">代码文件</div>
+                <div class="chart-bar-inner">
+                    <div class="chart-bar-fill" style="width: 50.0%;"></div>
+                    <div class="chart-count">1 个</div>
+                </div>
+            </div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>📝 详细日志</h2>
+            <table class="log-table">
+                <thead>
+                    <tr>
+                        <th>状态</th>
+                        <th>分类</th>
+                        <th>文件名</th>
+                        <th>目标位置</th>
+                        <th>识别方式</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    
+                <tr>
+                    <td><span class="status-badge status-success">成功</span></td>
+                    <td>工作文档</td>
+                    <td>
+                        normal_note.txt
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\normal_note.txt' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>normal_note.txt</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\normal_note.txt' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
+                </tr>
+
+                <tr>
+                    <td><span class="status-badge status-success">成功</span></td>
+                    <td>代码文件</td>
+                    <td>
+                        test_script.py
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\test_script.py' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>test_script.py</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\test_script.py' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
+                </tr>
+
+                <tr>
+                    <td><span class="status-badge status-success">成功</span></td>
+                    <td>工作文档</td>
+                    <td>
+                        项目报告_2024.txt
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\\351\241\271\347\233\256\346\212\245\345\221\212_2024.txt' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>项目报告_2024.txt</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\\351\241\271\347\233\256\346\212\245\345\221\212_2024.txt' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
