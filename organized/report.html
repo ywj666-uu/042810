@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能桌面文件管家 - 分类报表</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 28px; margin-bottom: 10px; }
+        .header .meta { opacity: 0.9; font-size: 14px; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            padding: 30px;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            border-left: 4px solid #4facfe;
+        }
+        .stat-card.success { border-left-color: #52c41a; }
+        .stat-card.failed { border-left-color: #ff4d4f; }
+        .stat-card.rate { border-left-color: #faad14; }
+        .stat-card .value {
+            font-size: 36px;
+            font-weight: bold;
+            color: #333;
+        }
+        .stat-card .label {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        .section { padding: 0 30px 30px; }
+        .section h2 {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #4facfe;
+        }
+        .chart-container {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .chart-bar {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+        }
+        .chart-label {
+            width: 120px;
+            font-weight: 500;
+            color: #333;
+        }
+        .chart-bar-inner {
+            flex: 1;
+            background: #e9ecef;
+            border-radius: 4px;
+            height: 30px;
+            overflow: hidden;
+            position: relative;
+        }
+        .chart-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4facfe, #00f2fe);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        .chart-count {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-weight: bold;
+            color: #333;
+        }
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #f8f9fa;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .log-table th, .log-table td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .log-table th {
+            background: #4facfe;
+            color: white;
+            font-weight: 500;
+        }
+        .log-table tr:hover { background: #e9ecef; }
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .status-success {
+            background: #f6ffed;
+            color: #52c41a;
+            border: 1px solid #b7eb8f;
+        }
+        .status-failed {
+            background: #fff2f0;
+            color: #ff4d4f;
+            border: 1px solid #ffccc7;
+        }
+        .magic-info {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+            font-family: 'Consolas', monospace;
+        }
+        .chart-image-container {
+            text-align: center;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+        }
+        .chart-image-container img {
+            max-width: 100%;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📁 智能桌面文件管家 - 分类报表</h1>
+            <div class="meta">
+                会话ID: 20260428_145423 | 开始时间: 2026-04-28 14:54:23 | 结束时间: 2026-04-28 14:54:23
+            </div>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="value">1</div>
+                <div class="label">总文件数</div>
+            </div>
+            <div class="stat-card success">
+                <div class="value">1</div>
+                <div class="label">成功分类</div>
+            </div>
+            <div class="stat-card failed">
+                <div class="value">0</div>
+                <div class="label">分类失败</div>
+            </div>
+            <div class="stat-card rate">
+                <div class="value">100.0%</div>
+                <div class="label">成功率</div>
+            </div>
+        </div>
+        
+        
+        <div class="section">
+            <h2>📊 分类分布</h2>
+            <div class="chart-image-container">
+                <img src="category_chart.png" alt="分类分布图">
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>📝 详细日志</h2>
+            <table class="log-table">
+                <thead>
+                    <tr>
+                        <th>状态</th>
+                        <th>分类</th>
+                        <th>文件名</th>
+                        <th>目标位置</th>
+                        <th>匹配规则</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    
+                <tr>
+                    <td><span class="status-badge status-success">成功</span></td>
+                    <td>工作文档</td>
+                    <td>
+                        项目分析_2024.txt
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\\351\241\271\347\233\256\345\210\206\346\236\220_2024.txt' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\0428</div>
+                    </td>
+                    <td>项目分析_2024.txt</td>
+                    <td>工作文档_文本关键词</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,85 @@
+file_organizer:
+  watch_path: "./test_files"
+  output_path: "./organized"
+  report_format: "both"
+  
+categories:
+  - name: "工作文档"
+    description: "工作相关的文档和报表"
+    rules:
+      - type: "extension"
+        patterns: ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf"]
+        priority: 1
+      - type: "text_keywords"
+        keywords: ["报告", "报表", "合同", "协议", "项目", "工作", "会议", "计划", "总结", "预算"]
+        lines_to_read: 20
+        priority: 2
+  
+  - name: "生活照片"
+    description: "个人照片和图片"
+    rules:
+      - type: "extension"
+        patterns: ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp"]
+        priority: 1
+      - type: "file_header"
+        signatures:
+          - [255, 216, 255]
+          - [137, 80, 78, 71, 13, 10, 26, 10]
+          - [71, 73, 70, 56]
+        priority: 2
+      - type: "exif"
+        check_date: true
+        priority: 3
+  
+  - name: "安装包"
+    description: "软件安装程序和压缩包"
+    rules:
+      - type: "extension"
+        patterns: ["exe", "msi", "dmg", "pkg", "deb", "rpm", "zip", "rar", "7z", "tar", "gz", "bz2"]
+        priority: 1
+      - type: "file_header"
+        signatures:
+          - [80, 75, 3, 4]
+          - [82, 97, 114, 33]
+          - [55, 122, 188, 175]
+          - [31, 139, 8]
+        priority: 2
+  
+  - name: "视频文件"
+    description: "视频和媒体文件"
+    rules:
+      - type: "extension"
+        patterns: ["mp4", "avi", "mkv", "mov", "wmv", "flv", "webm"]
+        priority: 1
+      - type: "file_header"
+        signatures:
+          - [0, 0, 0, 24, 102, 116, 121, 112]
+          - [82, 73, 70, 70]
+        priority: 2
+  
+  - name: "音乐音频"
+    description: "音乐和音频文件"
+    rules:
+      - type: "extension"
+        patterns: ["mp3", "wav", "flac", "aac", "ogg", "wma", "m4a"]
+        priority: 1
+      - type: "file_header"
+        signatures:
+          - [73, 68, 51]
+          - [79, 103, 103, 83]
+        priority: 2
+  
+  - name: "代码文件"
+    description: "源代码和编程文件"
+    rules:
+      - type: "extension"
+        patterns: ["py", "js", "ts", "java", "c", "cpp", "h", "go", "rs", "swift", "kt", "rb", "php", "html", "css", "json", "xml", "yaml", "yml", "md"]
+        priority: 1
+      - type: "text_keywords"
+        keywords: ["import", "def", "class", "function", "const", "let", "var", "package", "public", "private", "protected"]
+        lines_to_read: 20
+        priority: 2
+  
+  - name: "其他文件"
+    description: "无法归类的文件"
+    default: true
