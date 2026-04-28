@@ -133,6 +133,11 @@
             color: #ff4d4f;
             border: 1px solid #ffccc7;
         }
+        .magic-info {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+        }
     </style>
 </head>
 <body>
@@ -140,7 +145,7 @@
         <div class="header">
             <h1>📁 智能桌面文件管家 - 分类报表</h1>
             <div class="meta">
-                生成时间: 2026-04-28 14:37:26 | 监控路径: ./test_files | 输出路径: ./organized
+                生成时间: 2026-04-28 14:46:12 | 监控路径: D:\桌面\ywj solo coder\042810\042810\test_files | 输出路径: D:\桌面\ywj solo coder\042810\042810\organized
             </div>
         </div>
         
@@ -168,25 +173,17 @@
             <div class="chart-container">
                 
             <div class="chart-bar">
-                <div class="chart-label">代码文件</div>
-                <div class="chart-bar-inner">
-                    <div class="chart-bar-fill" style="width: 100.0%;"></div>
-                    <div class="chart-count">1 个</div>
-                </div>
-            </div>
-
-            <div class="chart-bar">
-                <div class="chart-label">其他文件</div>
-                <div class="chart-bar-inner">
-                    <div class="chart-bar-fill" style="width: 100.0%;"></div>
-                    <div class="chart-count">1 个</div>
-                </div>
-            </div>
-
-            <div class="chart-bar">
                 <div class="chart-label">工作文档</div>
                 <div class="chart-bar-inner">
                     <div class="chart-bar-fill" style="width: 100.0%;"></div>
+                    <div class="chart-count">2 个</div>
+                </div>
+            </div>
+
+            <div class="chart-bar">
+                <div class="chart-label">代码文件</div>
+                <div class="chart-bar-inner">
+                    <div class="chart-bar-fill" style="width: 50.0%;"></div>
                     <div class="chart-count">1 个</div>
                 </div>
             </div>
@@ -200,35 +197,44 @@
                     <tr>
                         <th>状态</th>
                         <th>分类</th>
-                        <th>原文件名</th>
+                        <th>文件名</th>
                         <th>目标位置</th>
-                        <th>匹配规则</th>
+                        <th>识别方式</th>
                     </tr>
                 </thead>
                 <tbody>
                     
                 <tr>
                     <td><span class="status-badge status-success">成功</span></td>
-                    <td>代码文件</td>
-                    <td>demo_code.js</td>
-                    <td>demo_code.js</td>
-                    <td>text_keywords</td>
+                    <td>工作文档</td>
+                    <td>
+                        normal_note.txt
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\normal_note.txt' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>normal_note.txt</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\normal_note.txt' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
                 </tr>
 
                 <tr>
                     <td><span class="status-badge status-success">成功</span></td>
-                    <td>其他文件</td>
-                    <td>note.txt</td>
-                    <td>note.txt</td>
-                    <td>default</td>
+                    <td>代码文件</td>
+                    <td>
+                        test_script.py
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\test_script.py' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>test_script.py</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\test_script.py' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
                 </tr>
 
                 <tr>
                     <td><span class="status-badge status-success">成功</span></td>
                     <td>工作文档</td>
-                    <td>项目报告.txt</td>
-                    <td>项目报告.txt</td>
-                    <td>text_keywords</td>
+                    <td>
+                        项目报告_2024.txt
+                        <div class="magic-info">MIME: cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\\351\241\271\347\233\256\346\212\245\345\221\212_2024.txt' (No such file or directory) | 类型: cannot open `D:\\346\241\214\351\235\242\ywj solo </div>
+                    </td>
+                    <td>项目报告_2024.txt</td>
+                    <td>mime:cannot open `D:\\346\241\214\351\235\242\ywj solo coder\042810\042810\test_files\\351\241\271\347\233\256\346\212\245\345\221\212_2024.txt' (No such file or directory) | magic:cannot open `D:\\346\241\214\3 | text</td>
                 </tr>
                 </tbody>
             </table>

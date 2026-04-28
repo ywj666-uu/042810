@@ -4,6 +4,7 @@ import threading
 from datetime import datetime
 from typing import Callable, Dict, Any, Optional, List, Set
 from pathlib import Path
+from queue import Queue
 
 
 try:
@@ -14,165 +15,164 @@ except ImportError:
     WATCHDOG_AVAILABLE = False
 
 
-FileCallback = Callable[[str], None]
+FileHandlerCallback = Callable[[str], Any]
 
 
-class PollingMonitor:
-    def __init__(self, watch_path: str, callback: FileCallback, poll_interval: float = 2.0):
+class WatchdogFileHandler(FileSystemEventHandler):
+    def __init__(
+        self,
+        watch_path: str,
+        callback: FileHandlerCallback,
+        settle_time: float = 1.0
+    ):
         self.watch_path = os.path.abspath(watch_path)
         self.callback = callback
-        self.poll_interval = poll_interval
-        self._running = False
-        self._thread: Optional[threading.Thread] = None
-        self._known_files: Set[str] = set()
-        self._lock = threading.Lock()
-    
-    def _scan_files(self) -> Set[str]:
-        files = set()
-        if os.path.exists(self.watch_path):
-            for entry in os.scandir(self.watch_path):
-                if entry.is_file():
-                    files.add(entry.path)
-        return files
-    
-    def _poll_loop(self):
-        with self._lock:
-            self._known_files = self._scan_files()
+        self.settle_time = settle_time
         
+        self._pending_files: Dict[str, float] = {}
+        self._lock = threading.Lock()
+        self._checker_thread: Optional[threading.Thread] = None
+        self._running = True
+    
+    def stop(self):
+        self._running = False
+    
+    def on_created(self, event):
+        if isinstance(event, FileCreatedEvent):
+            self._handle_file(event.src_path)
+    
+    def on_modified(self, event):
+        if isinstance(event, FileModifiedEvent):
+            self._handle_file(event.src_path)
+    
+    def _handle_file(self, file_path: str):
+        if not self._running:
+            return
+        
+        file_path = os.path.abspath(file_path)
+        
+        if os.path.dirname(file_path) != self.watch_path:
+            return
+        
+        if not os.path.isfile(file_path):
+            return
+        
+        file_name = os.path.basename(file_path)
+        if file_name.startswith('.') or file_name.startswith('~'):
+            return
+        
+        with self._lock:
+            self._pending_files[file_path] = time.time()
+            
+            if self._checker_thread is None or not self._checker_thread.is_alive():
+                self._checker_thread = threading.Thread(
+                    target=self._check_pending_files,
+                    daemon=True
+                )
+                self._checker_thread.start()
+    
+    def _check_pending_files(self):
         while self._running:
-            time.sleep(self.poll_interval)
+            ready_files: List[str] = []
             
             with self._lock:
-                current_files = self._scan_files()
-                new_files = current_files - self._known_files
+                current_time = time.time()
                 
-                for file_path in new_files:
-                    try:
+                for file_path, last_modified in list(self._pending_files.items()):
+                    if current_time - last_modified >= self.settle_time:
                         if os.path.exists(file_path) and os.path.isfile(file_path):
-                            self.callback(file_path)
-                    except Exception:
-                        pass
+                            try:
+                                with open(file_path, 'rb'):
+                                    pass
+                                ready_files.append(file_path)
+                            except Exception:
+                                pass
+                        
+                        del self._pending_files[file_path]
                 
-                self._known_files = current_files
+                if not self._pending_files:
+                    break
+            
+            for file_path in ready_files:
+                try:
+                    self.callback(file_path)
+                except Exception as e:
+                    print(f"处理文件时出错: {file_path}, 错误: {e}")
+            
+            time.sleep(0.2)
+
+
+class FolderMonitor:
+    def __init__(
+        self,
+        watch_path: str,
+        output_path: str,
+        callback: FileHandlerCallback
+    ):
+        if not WATCHDOG_AVAILABLE:
+            raise ImportError(
+                "watchdog 库未安装，请运行: pip install watchdog"
+            )
+        
+        self.watch_path = os.path.abspath(watch_path)
+        self.output_path = os.path.abspath(output_path)
+        self.callback = callback
+        
+        self._observer: Optional[Observer] = None
+        self._event_handler: Optional[WatchdogFileHandler] = None
+        self._running = False
     
     def start(self):
         if self._running:
             return
+        
+        os.makedirs(self.watch_path, exist_ok=True)
+        os.makedirs(self.output_path, exist_ok=True)
+        
+        self._event_handler = WatchdogFileHandler(
+            watch_path=self.watch_path,
+            callback=self.callback,
+            settle_time=1.0
+        )
+        
+        self._observer = Observer()
+        self._observer.schedule(
+            self._event_handler,
+            self.watch_path,
+            recursive=False
+        )
+        
+        self._observer.start()
         self._running = True
-        self._thread = threading.Thread(target=self._poll_loop, daemon=True)
-        self._thread.start()
+        
+        print(f"📂 文件夹监控已启动")
+        print(f"   监控路径: {self.watch_path}")
+        print(f"   输出路径: {self.output_path}")
+        print(f"   按 Ctrl+C 停止监控\n")
     
     def stop(self):
+        if not self._running:
+            return
+        
+        if self._event_handler:
+            self._event_handler.stop()
+        
+        if self._observer:
+            self._observer.stop()
+            self._observer.join(timeout=5.0)
+        
         self._running = False
-        if self._thread:
-            self._thread.join(timeout=5.0)
+        print("\n⏹️ 文件夹监控已停止")
     
     def is_running(self) -> bool:
         return self._running
-
-
-if WATCHDOG_AVAILABLE:
-    class WatchdogHandler(FileSystemEventHandler):
-        def __init__(self, callback: FileCallback, watch_path: str):
-            self.callback = callback
-            self.watch_path = os.path.abspath(watch_path)
-            self._pending_files: Dict[str, float] = {}
-            self._lock = threading.Lock()
-            self._settle_time = 1.0
-        
-        def on_created(self, event):
-            if isinstance(event, FileCreatedEvent):
-                self._handle_file(event.src_path)
-        
-        def on_modified(self, event):
-            if isinstance(event, FileModifiedEvent):
-                self._handle_file(event.src_path)
-        
-        def _handle_file(self, file_path: str):
-            file_path = os.path.abspath(file_path)
-            
-            if not os.path.dirname(file_path) == self.watch_path:
-                return
-            
-            if not os.path.isfile(file_path):
-                return
-            
-            with self._lock:
-                self._pending_files[file_path] = time.time()
-                
-                if not hasattr(self, '_checker_thread') or not self._checker_thread.is_alive():
-                    self._checker_thread = threading.Thread(target=self._check_pending, daemon=True)
-                    self._checker_thread.start()
-        
-        def _check_pending(self):
-            while True:
-                with self._lock:
-                    current_time = time.time()
-                    ready_files = [
-                        f for f, t in self._pending_files.items()
-                        if current_time - t >= self._settle_time
-                    ]
-                    
-                    for f in ready_files:
-                        del self._pending_files[f]
-                    
-                    if not self._pending_files:
-                        break
-                
-                for file_path in ready_files:
-                    try:
-                        if os.path.exists(file_path) and os.path.isfile(file_path):
-                            self.callback(file_path)
-                    except Exception:
-                        pass
-                
-                time.sleep(0.5)
-
-
-class FolderMonitor:
-    def __init__(self, watch_path: str, callback: FileCallback, use_watchdog: bool = True):
-        self.watch_path = os.path.abspath(watch_path)
-        self.callback = callback
-        self._monitor = None
-        self._use_watchdog = use_watchdog and WATCHDOG_AVAILABLE
-    
-    def start(self):
-        if self._monitor and self._monitor.is_running():
-            return
-        
-        if not os.path.exists(self.watch_path):
-            os.makedirs(self.watch_path, exist_ok=True)
-        
-        if self._use_watchdog and WATCHDOG_AVAILABLE:
-            observer = Observer()
-            handler = WatchdogHandler(self.callback, self.watch_path)
-            observer.schedule(handler, self.watch_path, recursive=False)
-            observer.start()
-            self._monitor = observer
-        else:
-            self._monitor = PollingMonitor(self.watch_path, self.callback)
-            self._monitor.start()
-    
-    def stop(self):
-        if self._monitor:
-            if hasattr(self._monitor, 'stop'):
-                self._monitor.stop()
-            elif hasattr(self._monitor, 'unschedule_all'):
-                self._monitor.unschedule_all()
-                self._monitor.stop()
-                self._monitor.join(timeout=5.0)
-    
-    def is_running(self) -> bool:
-        if self._monitor is None:
-            return False
-        if hasattr(self._monitor, 'is_running'):
-            return self._monitor.is_running()
-        return hasattr(self._monitor, 'is_alive') and self._monitor.is_alive()
     
     def scan_existing_files(self) -> List[str]:
         files = []
         if os.path.exists(self.watch_path):
             for entry in os.scandir(self.watch_path):
                 if entry.is_file():
-                    files.append(entry.path)
+                    file_name = entry.name
+                    if not file_name.startswith('.') and not file_name.startswith('~'):
+                        files.append(entry.path)
         return files

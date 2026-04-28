@@ -1,18 +1,17 @@
 import os
-import sys
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
 
-from .classifier import ClassificationResult, ClassificationStats
+from .classifier import ClassificationLog, ClassificationStats
 
 
 @dataclass
 class ReportData:
     stats: ClassificationStats
-    results: List[ClassificationResult]
+    logs: List[ClassificationLog]
     generated_at: datetime
     watch_path: str
     output_path: str
@@ -89,19 +88,19 @@ class TerminalReporter:
     def _generate_detailed_log(self, report_data: ReportData) -> str:
         lines = ["【详细日志】", "-" * 70]
         
-        for result in report_data.results:
-            status = "✓" if result.success else "✗"
-            if result.success:
+        for log in report_data.logs:
+            status = "✓" if log.success else "✗"
+            if log.success:
                 line = (
-                    f"{status} [{result.category_name}] "
-                    f"{result.original_name} -> "
-                    f"{os.path.basename(result.destination_path)} "
-                    f"(匹配: {result.matched_rule_type})"
+                    f"{status} [{log.category}] "
+                    f"{log.file_name} -> "
+                    f"{os.path.basename(log.destination_path)} "
+                    f"(匹配: {log.matched_by})"
                 )
             else:
                 line = (
-                    f"{status} [错误] {result.original_name} "
-                    f"- {result.error_message}"
+                    f"{status} [错误] {log.file_name} "
+                    f"- {log.error_message}"
                 )
             lines.append(line)
         
@@ -254,6 +253,11 @@ class HTMLReporter:
             color: #ff4d4f;
             border: 1px solid #ffccc7;
         }
+        .magic-info {
+            font-size: 11px;
+            color: #888;
+            margin-top: 4px;
+        }
     </style>
 </head>
 <body>
@@ -298,9 +302,9 @@ class HTMLReporter:
                     <tr>
                         <th>状态</th>
                         <th>分类</th>
-                        <th>原文件名</th>
+                        <th>文件名</th>
                         <th>目标位置</th>
-                        <th>匹配规则</th>
+                        <th>识别方式</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -322,7 +326,7 @@ class HTMLReporter:
         success_rate = f"{(successful / total_files * 100):.1f}%" if total_files > 0 else "0%"
         
         chart_bars = self._generate_chart_bars(stats.category_counts, total_files)
-        log_rows = self._generate_log_rows(report_data.results)
+        log_rows = self._generate_log_rows(report_data.logs)
         
         template = Template(self.template)
         html = template.safe_substitute(
@@ -360,23 +364,35 @@ class HTMLReporter:
         
         return '\n'.join(bars)
     
-    def _generate_log_rows(self, results: List[ClassificationResult]) -> str:
+    def _generate_log_rows(self, logs: List[ClassificationLog]) -> str:
         rows = []
         
-        for result in results:
-            status_class = "status-success" if result.success else "status-failed"
-            status_text = "成功" if result.success else "失败"
-            category = result.category_name if result.success else "错误"
-            dest_path = os.path.basename(result.destination_path) if result.success else "-"
-            rule_type = result.matched_rule_type if result.success else "-"
+        for log in logs:
+            status_class = "status-success" if log.success else "status-failed"
+            status_text = "成功" if log.success else "失败"
+            category = log.category
+            dest_path = os.path.basename(log.destination_path) if log.destination_path else "-"
+            
+            magic_info = ""
+            if log.magic_type or log.magic_mime:
+                magic_parts = []
+                if log.magic_mime:
+                    magic_parts.append(f"MIME: {log.magic_mime}")
+                if log.magic_type:
+                    magic_parts.append(f"类型: {log.magic_type[:50]}")
+                if magic_parts:
+                    magic_info = f'<div class="magic-info">{" | ".join(magic_parts)}</div>'
             
             row = f'''
                 <tr>
                     <td><span class="status-badge {status_class}">{status_text}</span></td>
                     <td>{category}</td>
-                    <td>{result.original_name}</td>
+                    <td>
+                        {log.file_name}
+                        {magic_info}
+                    </td>
                     <td>{dest_path}</td>
-                    <td>{rule_type}</td>
+                    <td>{log.matched_by if log.matched_by else "-"}</td>
                 </tr>'''
             rows.append(row)
         
@@ -391,14 +407,13 @@ class ReportGenerator:
     def generate_report(
         self,
         stats: ClassificationStats,
-        results: List[ClassificationResult],
         watch_path: str,
         output_path: str,
         format_type: str = "both"
     ) -> ReportData:
         report_data = ReportData(
             stats=stats,
-            results=results,
+            logs=stats.logs,
             generated_at=datetime.now(),
             watch_path=watch_path,
             output_path=output_path

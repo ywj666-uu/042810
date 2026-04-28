@@ -5,21 +5,22 @@ from typing import Dict, Any, List, Optional, Tuple
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import OrganizerConfig, Category, Rule
 from .analyzer import FileAnalyzer, FileFeatures
 
 
 @dataclass
-class ClassificationResult:
+class ClassificationLog:
+    timestamp: datetime
     file_path: str
-    original_name: str
-    category_name: str
-    matched_rule_type: str
-    confidence: int
+    file_name: str
+    file_size: int
+    category: str
+    magic_type: Optional[str]
+    magic_mime: Optional[str]
     destination_path: str
-    timestamp: datetime = field(default_factory=datetime.now)
-    success: bool = True
+    success: bool
     error_message: str = ""
+    matched_by: str = ""
 
 
 @dataclass
@@ -28,102 +29,117 @@ class ClassificationStats:
     successful: int = 0
     failed: int = 0
     category_counts: Dict[str, int] = field(default_factory=dict)
+    logs: List[ClassificationLog] = field(default_factory=list)
 
 
 class FileClassifier:
-    def __init__(self, config: OrganizerConfig):
-        self.config = config
+    def __init__(self, output_path: str):
+        self.output_path = os.path.abspath(output_path)
         self.analyzer = FileAnalyzer()
-        self.results: List[ClassificationResult] = []
         self.stats = ClassificationStats()
     
-    def classify_and_move(self, file_path: str) -> ClassificationResult:
+    def classify_and_move(self, file_path: str) -> ClassificationLog:
+        file_path = os.path.abspath(file_path)
+        file_name = os.path.basename(file_path)
+        file_size = 0
+        
         self.stats.total_files += 1
         
         try:
+            if not os.path.exists(file_path):
+                return self._create_failed_log(
+                    file_path, file_name, 0, "文件不存在"
+                )
+            
+            if not os.path.isfile(file_path):
+                return self._create_failed_log(
+                    file_path, file_name, 0, "不是文件"
+                )
+            
+            file_size = os.path.getsize(file_path)
+            
             features = self.analyzer.analyze(file_path)
             
-            category, rule_type, confidence = self._classify_file(features)
+            category = self._determine_category(features)
             
-            dest_dir = os.path.join(self.config.output_path, category.name)
+            matched_by = self._get_match_source(features)
+            
+            dest_dir = os.path.join(self.output_path, category)
             os.makedirs(dest_dir, exist_ok=True)
             
-            dest_path = self._get_unique_destination(dest_dir, features.file_name)
+            dest_path = self._get_unique_destination(dest_dir, file_name)
             
             shutil.move(file_path, dest_path)
             
-            result = ClassificationResult(
+            log = ClassificationLog(
+                timestamp=datetime.now(),
                 file_path=file_path,
-                original_name=features.file_name,
-                category_name=category.name,
-                matched_rule_type=rule_type,
-                confidence=confidence,
+                file_name=file_name,
+                file_size=file_size,
+                category=category,
+                magic_type=features.magic_type,
+                magic_mime=features.magic_mime,
                 destination_path=dest_path,
-                success=True
+                success=True,
+                matched_by=matched_by
             )
             
-            self.results.append(result)
             self.stats.successful += 1
+            self.stats.logs.append(log)
             
-            if category.name not in self.stats.category_counts:
-                self.stats.category_counts[category.name] = 0
-            self.stats.category_counts[category.name] += 1
+            if category not in self.stats.category_counts:
+                self.stats.category_counts[category] = 0
+            self.stats.category_counts[category] += 1
             
-            return result
+            return log
             
         except Exception as e:
-            result = ClassificationResult(
-                file_path=file_path,
-                original_name=os.path.basename(file_path),
-                category_name="错误",
-                matched_rule_type="",
-                confidence=0,
-                destination_path="",
-                success=False,
-                error_message=str(e)
+            log = self._create_failed_log(
+                file_path, file_name, file_size, str(e)
             )
-            self.results.append(result)
             self.stats.failed += 1
-            return result
+            self.stats.logs.append(log)
+            return log
     
-    def _classify_file(self, features: FileFeatures) -> Tuple[Category, str, int]:
-        default_category = None
-        best_match = None
-        best_confidence = -1
-        best_rule_type = ""
+    def _determine_category(self, features: FileFeatures) -> str:
+        return self.analyzer.get_file_category_hint(features)
+    
+    def _get_match_source(self, features: FileFeatures) -> str:
+        sources = []
         
-        for category in self.config.categories:
-            if category.is_default:
-                default_category = category
-                continue
-            
-            for rule in sorted(category.rules, key=lambda r: r.priority, reverse=True):
-                matched = False
-                rule_type = rule.rule_type
-                
-                if rule.rule_type == "extension":
-                    matched = self.analyzer.check_extension(features, rule.patterns)
-                elif rule.rule_type == "text_keywords":
-                    matched = self.analyzer.check_text_keywords(features, rule.keywords, rule.lines_to_read)
-                elif rule.rule_type == "file_header":
-                    matched = self.analyzer.check_file_header(features, rule.signatures)
-                elif rule.rule_type == "exif":
-                    matched = self.analyzer.check_exif(features, rule.check_date)
-                
-                if matched:
-                    confidence = rule.priority * 10
-                    if confidence > best_confidence:
-                        best_confidence = confidence
-                        best_match = category
-                        best_rule_type = rule_type
+        if features.magic_mime:
+            sources.append(f"mime:{features.magic_mime}")
         
-        if best_match:
-            return best_match, best_rule_type, best_confidence
+        if features.magic_type:
+            sources.append(f"magic:{features.magic_type[:30]}")
         
-        if default_category:
-            return default_category, "default", 0
+        if features.exif_data:
+            sources.append("exif")
         
-        raise ValueError("没有找到匹配的分类，且没有配置默认分类")
+        if features.text_content:
+            sources.append("text")
+        
+        if not sources:
+            sources.append("extension")
+        
+        return " | ".join(sources)
+    
+    def _create_failed_log(
+        self, file_path: str, file_name: str, file_size: int, error: str
+    ) -> ClassificationLog:
+        return ClassificationLog(
+            timestamp=datetime.now(),
+            file_path=file_path,
+            file_name=file_name,
+            file_size=file_size,
+            category="错误",
+            magic_type=None,
+            magic_mime=None,
+            destination_path="",
+            success=False,
+            error_message=error,
+            matched_by=""
+        )
     
     def _get_unique_destination(self, dest_dir: str, file_name: str) -> str:
         base_name, extension = os.path.splitext(file_name)
@@ -137,12 +153,11 @@ class FileClassifier:
         
         return dest_path
     
-    def get_results(self) -> List[ClassificationResult]:
-        return self.results
-    
     def get_stats(self) -> ClassificationStats:
         return self.stats
     
+    def get_logs(self) -> List[ClassificationLog]:
+        return self.stats.logs
+    
     def reset(self):
-        self.results = []
         self.stats = ClassificationStats()
