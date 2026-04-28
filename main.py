@@ -10,149 +10,127 @@ from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from file_organizer.classifier import FileClassifier, ClassificationLog
-from file_organizer.monitor import FolderMonitor
-from file_organizer.reporter import ReportGenerator
-
 
 DEFAULT_WATCH_PATH = "./test_files"
 DEFAULT_OUTPUT_PATH = "./organized"
-DEFAULT_REPORT_FORMAT = "both"
 
 
-class FileOrganizerApp:
-    def __init__(
-        self,
-        watch_path: Optional[str] = None,
-        output_path: Optional[str] = None,
-        report_format: Optional[str] = None
-    ):
-        self.watch_path = os.path.abspath(watch_path or DEFAULT_WATCH_PATH)
-        self.output_path = os.path.abspath(output_path or DEFAULT_OUTPUT_PATH)
-        self.report_format = report_format or DEFAULT_REPORT_FORMAT
-        
-        self.classifier = FileClassifier(self.output_path)
-        self.monitor: Optional[FolderMonitor] = None
-        self.running = False
+def run_monitor_mode(
+    watch_path: str,
+    output_path: str,
+    process_existing: bool = True,
+    generate_chart: bool = True
+):
+    from file_organizer.monitor import SmartFolderMonitor, SessionStats
+    from file_organizer.report_generator import ReportGenerator
     
-    def process_file(self, file_path: str) -> ClassificationLog:
+    report_gen = ReportGenerator()
+    
+    def on_session_end(stats: SessionStats):
+        if stats.total_files > 0:
+            print("\n" + "=" * 60)
+            print("  📊 生成报表...")
+            print("=" * 60)
+            report_gen.generate(
+                stats=stats,
+                output_path=output_path,
+                format_type="both",
+                generate_chart=generate_chart
+            )
+    
+    monitor = SmartFolderMonitor(
+        watch_path=watch_path,
+        output_path=output_path,
+        report_callback=on_session_end
+    )
+    
+    monitor.start(process_existing=process_existing)
+
+
+def run_organize_mode(
+    watch_path: str,
+    output_path: str,
+    generate_chart: bool = True
+):
+    from file_organizer.classification_rules import ClassificationEngine, Category
+    from file_organizer.monitor import FileMover, Logger, SessionStats
+    from file_organizer.report_generator import ReportGenerator
+    
+    print("=" * 60)
+    print("  📁 智能桌面文件管家 - 一次性分类模式")
+    print("=" * 60)
+    print(f"监控路径: {watch_path}")
+    print(f"输出路径: {output_path}")
+    print(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print("=" * 60)
+    print()
+    
+    os.makedirs(watch_path, exist_ok=True)
+    os.makedirs(output_path, exist_ok=True)
+    
+    engine = ClassificationEngine()
+    mover = FileMover(output_path)
+    logger = Logger()
+    
+    files = []
+    try:
+        for entry in os.scandir(watch_path):
+            if entry.is_file():
+                file_name = entry.name
+                if not file_name.startswith('.') and not file_name.startswith('~'):
+                    files.append(entry.path)
+    except Exception as e:
+        print(f"❌ 扫描目录失败: {e}")
+        sys.exit(1)
+    
+    if not files:
+        print("ℹ️ 监控目录中没有需要处理的文件")
+        sys.exit(0)
+    
+    print(f"📂 发现 {len(files)} 个文件待处理...")
+    print("-" * 60)
+    
+    for file_path in files:
         file_name = os.path.basename(file_path)
-        print(f"[{datetime.now().strftime('%H:%M:%S')}] 处理: {file_name}...", end=" ", flush=True)
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] 处理: {file_name}", end=" ", flush=True)
         
-        log = self.classifier.classify_and_move(file_path)
-        
-        if log.success:
-            print(f"✓ [{log.category}]")
-            if log.magic_type:
-                print(f"    识别: {log.magic_type[:50]}")
-        else:
-            print(f"✗ 失败: {log.error_message}")
-        
-        return log
-    
-    def organize_once(self):
-        print("=" * 60)
-        print("  📁 智能桌面文件管家 - 一次性分类模式")
-        print("=" * 60)
-        print(f"监控路径: {self.watch_path}")
-        print(f"输出路径: {self.output_path}")
-        print()
-        
-        os.makedirs(self.watch_path, exist_ok=True)
-        os.makedirs(self.output_path, exist_ok=True)
-        
-        self.classifier.reset()
-        
-        files = []
         try:
-            for entry in os.scandir(self.watch_path):
-                if entry.is_file():
-                    file_name = entry.name
-                    if not file_name.startswith('.') and not file_name.startswith('~'):
-                        files.append(entry.path)
+            category, matched_rule, confidence, metadata = engine.classify(file_path)
+            
+            dest_path = mover.move_file(file_path, category)
+            
+            logger.log_success(
+                file_path=file_path,
+                category=category,
+                matched_rule=matched_rule,
+                confidence=confidence,
+                destination_path=dest_path,
+                metadata=metadata
+            )
+            
+            print(f"✓ [{category.value}] (规则: {matched_rule})")
+            if metadata and metadata.magic_description:
+                print(f"    识别: {metadata.magic_description[:50]}")
+                
         except Exception as e:
-            print(f"❌ 扫描目录失败: {e}")
-            return False
-        
-        if not files:
-            print("ℹ️ 监控目录中没有需要处理的文件")
-            return True
-        
-        print(f"� 发现 {len(files)} 个文件待处理...")
-        print("-" * 60)
-        
-        for file_path in files:
-            self.process_file(file_path)
-        
-        print("-" * 60)
-        self._generate_report()
-        
-        return True
+            logger.log_failure(file_path, str(e))
+            print(f"✗ 失败: {e}")
     
-    def start_monitor(self):
-        print("=" * 60)
-        print("  � 智能桌面文件管家 - 实时监控模式")
+    print("-" * 60)
+    
+    stats = logger.get_stats()
+    
+    if stats.total_files > 0:
+        print("\n" + "=" * 60)
+        print("  📊 生成报表...")
         print("=" * 60)
         
-        self.classifier.reset()
-        
-        def on_file_created(file_path: str):
-            if not self.running:
-                return
-            self.process_file(file_path)
-        
-        self.monitor = FolderMonitor(
-            watch_path=self.watch_path,
-            output_path=self.output_path,
-            callback=on_file_created
-        )
-        
-        def signal_handler(sig, frame):
-            print("\n\n⏹️ 收到停止信号，正在关闭监控...")
-            self.running = False
-            if self.monitor:
-                self.monitor.stop()
-            print("-" * 60)
-            self._generate_report()
-            sys.exit(0)
-        
-        signal.signal(signal.SIGINT, signal_handler)
-        signal.signal(signal.SIGTERM, signal_handler)
-        
-        self.monitor.start()
-        self.running = True
-        
-        existing_files = self.monitor.scan_existing_files()
-        if existing_files:
-            print(f"📂 发现 {len(existing_files)} 个现有文件，开始处理...")
-            for file_path in existing_files:
-                self.process_file(file_path)
-            print("-" * 60)
-            print("✅ 现有文件处理完成，等待新文件...")
-            print()
-        
-        while self.running:
-            try:
-                import time
-                time.sleep(1)
-            except KeyboardInterrupt:
-                break
-        
-        return True
-    
-    def _generate_report(self):
-        stats = self.classifier.get_stats()
-        
-        if stats.total_files == 0:
-            print("ℹ️ 没有文件被处理，无需生成报表")
-            return
-        
-        reporter = ReportGenerator()
-        reporter.generate_report(
+        report_gen = ReportGenerator()
+        report_gen.generate(
             stats=stats,
-            watch_path=self.watch_path,
-            output_path=self.output_path,
-            format_type=self.report_format
+            output_path=output_path,
+            format_type="both",
+            generate_chart=generate_chart
         )
 
 
@@ -161,46 +139,54 @@ def main():
         description="智能桌面文件管家 - 自动归类杂乱文件的命令行工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+核心流程:
+  1. 监控 (watchdog) → 2. 识别 (python-magic/Pillow) → 3. 分类 (规则引擎) 
+  → 4. 移动 (shutil) → 5. 记录 (Logger) → 6. 报表 (matplotlib/HTML)
+
 示例用法:
   python main.py organize                    # 执行一次文件分类
-  python main.py monitor                     # 启动监控模式
+  python main.py monitor                     # 启动实时监控模式
   python main.py -w ./downloads organize     # 指定监控路径
-  python main.py -o ./sorted -w ./downloads monitor
+  python main.py -w ./downloads -o ./sorted monitor
         """
     )
     
     parser.add_argument(
         "-w", "--watch",
         type=str,
-        default=None,
+        default=DEFAULT_WATCH_PATH,
         help=f"监控文件夹路径 (默认: {DEFAULT_WATCH_PATH})"
     )
     
     parser.add_argument(
         "-o", "--output",
         type=str,
-        default=None,
+        default=DEFAULT_OUTPUT_PATH,
         help=f"输出文件夹路径 (默认: {DEFAULT_OUTPUT_PATH})"
     )
     
     parser.add_argument(
-        "-f", "--format",
-        type=str,
-        choices=["terminal", "html", "both"],
-        default="both",
-        help="报表输出格式 (默认: both)"
+        "--no-chart",
+        action="store_true",
+        help="不生成 matplotlib 图表"
+    )
+    
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="监控模式下跳过现有文件"
     )
     
     subparsers = parser.add_subparsers(dest="command", help="可用命令")
     
     subparsers.add_parser(
         "organize",
-        help="执行一次文件分类操作"
+        help="执行一次文件分类操作（完整链路：识别→分类→移动→报表）"
     )
     
     subparsers.add_parser(
         "monitor",
-        help="启动实时监控模式，持续监控文件夹变化"
+        help="启动实时监控模式（持续监听文件夹变化）"
     )
     
     args = parser.parse_args()
@@ -209,18 +195,23 @@ def main():
         parser.print_help()
         sys.exit(1)
     
-    app = FileOrganizerApp(
-        watch_path=args.watch,
-        output_path=args.output,
-        report_format=args.format
-    )
+    watch_path = os.path.abspath(args.watch)
+    output_path = os.path.abspath(args.output)
+    generate_chart = not args.no_chart
     
     if args.command == "organize":
-        success = app.organize_once()
-        sys.exit(0 if success else 1)
+        run_organize_mode(
+            watch_path=watch_path,
+            output_path=output_path,
+            generate_chart=generate_chart
+        )
     elif args.command == "monitor":
-        success = app.start_monitor()
-        sys.exit(0 if success else 1)
+        run_monitor_mode(
+            watch_path=watch_path,
+            output_path=output_path,
+            process_existing=not args.skip_existing,
+            generate_chart=generate_chart
+        )
 
 
 if __name__ == "__main__":
